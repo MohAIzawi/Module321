@@ -1,0 +1,89 @@
+services:
+  service-node:
+    build:
+      context: ./services/service-node
+    image: module321-service-node:latest
+    depends_on:
+      - rabbitmq
+      - postgres
+    environment:
+      DATABASE_URL: postgres://module321:module321@postgres:5432/module321
+      RABBITMQ_URL: amqp://rabbitmq
+      QUEUE_NAME: task.created
+    networks:
+      - backend
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=module321_local_backend
+      - traefik.http.routers.service-node.rule=PathPrefix(`/node`)
+      - traefik.http.routers.service-node.entrypoints=web
+      - traefik.http.services.service-node.loadbalancer.server.port=3000
+
+  service-python:
+    build:
+      context: ./services/service-python
+    image: module321-service-python:latest
+    depends_on:
+      - rabbitmq
+      - service-node
+      - postgres
+    environment:
+      DATABASE_URL: postgres://module321:module321@postgres:5432/module321
+      RABBITMQ_HOST: rabbitmq
+      QUEUE_NAME: task.created
+      TASK_SERVICE_URL: http://service-node:3000
+    networks:
+      - backend
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=module321_local_backend
+      - traefik.http.routers.service-python.rule=PathPrefix(`/python`)
+      - traefik.http.routers.service-python.entrypoints=web
+      - traefik.http.services.service-python.loadbalancer.server.port=8000
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - backend
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: module321
+      POSTGRES_USER: module321
+      POSTGRES_PASSWORD: module321
+    ports:
+      - "5432:5432"
+    networks:
+      - backend
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  traefik:
+    image: traefik:v2.10
+    command:
+      - --api.insecure=true
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - backend
+
+networks:
+  backend:
+    name: module321_local_backend
+    driver: bridge
+
+volumes:
+  rabbitmq-data:
+  postgres-data:

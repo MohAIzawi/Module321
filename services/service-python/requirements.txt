@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+pika
+requests
+psycopg2-binary
